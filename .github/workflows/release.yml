@@ -13,8 +13,6 @@ jobs:
     strategy:
       matrix:
         include:
-          - os: ubuntu-latest
-            name: linux-x86_64
           - os: windows-latest
             name: windows-x86_64
           - os: macos-latest
@@ -22,21 +20,21 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
-      - run: cargo build --locked --release
+      - run: cargo build --locked --release --bin kindle-tablet
       - name: Archive binary
         shell: bash
         env:
-          ASSET_NAME: ratablet-${{ matrix.name }}
+          ASSET_NAME: kindle-tablet-${{ matrix.name }}
         run: |
           if [[ "$RUNNER_OS" == "Windows" ]]; then
-            7z a "$ASSET_NAME.zip" target/release/ratablet.exe
+            7z a "$ASSET_NAME.zip" target/release/kindle-tablet.exe
           else
-            tar -czf "$ASSET_NAME.tar.gz" -C target/release ratablet
+            tar -czf "$ASSET_NAME.tar.gz" -C target/release kindle-tablet
           fi
       - uses: actions/upload-artifact@v7
         with:
           name: ratablet-${{ matrix.name }}
-          path: ratablet-${{ matrix.name }}.*
+          path: kindle-tablet-${{ matrix.name }}.*
           if-no-files-found: error
           retention-days: 1
 

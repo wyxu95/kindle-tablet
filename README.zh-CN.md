@@ -1,3 +1,11 @@
+# Kindle Tablet
+
+将 Kindle Scribe 3 用作 Mac 和 Windows 的压感数位板。请先阅读 [设备要求、构建步骤与使用说明](kindle/README.md) 和 [功能验收清单](kindle/WACOM-PARITY.md)。
+
+本项目基于 [ratablet](https://github.com/Zen-Ink/ratablet-open-desktop)，采用 GPL-3.0-or-later 许可证。下方保留原版 reMarkable 客户端的说明。
+
+---
+
 # ratablet
 
 [English][en]

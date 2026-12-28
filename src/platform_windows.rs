@@ -81,8 +81,10 @@ impl Output {
             POINTER_FLAG_UP | POINTER_FLAG_INRANGE | POINTER_FLAG_PRIMARY
         } else if in_range {
             POINTER_FLAG_UPDATE | POINTER_FLAG_INRANGE | POINTER_FLAG_PRIMARY
-        } else {
+        } else if self.was_touching {
             POINTER_FLAG_UP | POINTER_FLAG_PRIMARY
+        } else {
+            POINTER_FLAG_UPDATE | POINTER_FLAG_PRIMARY
         };
 
         let point = POINT {
@@ -103,7 +105,10 @@ impl Output {
             pen.penFlags |= PEN_FLAG_BARREL;
         }
         if state.eraser {
-            pen.penFlags |= PEN_FLAG_INVERTED | PEN_FLAG_ERASER;
+            pen.penFlags |= PEN_FLAG_INVERTED;
+            if state.touch {
+                pen.penFlags |= PEN_FLAG_ERASER;
+            }
         }
         let info = POINTER_TYPE_INFO {
             r#type: PT_PEN,
@@ -134,4 +139,81 @@ impl Drop for Output {
 
 fn scale(value: i32, source_max: i32, target_max: i32) -> i32 {
     (value.clamp(0, source_max) as i64 * target_max as i64 / source_max as i64) as i32
+}
+
+pub fn displays() -> Vec<[i32; 4]> {
+    use windows_sys::Win32::{
+        Foundation::RECT,
+        Graphics::Gdi::{EnumDisplayMonitors, HDC, HMONITOR},
+    };
+    unsafe extern "system" fn collect(_: HMONITOR, _: HDC, rect: *mut RECT, data: isize) -> i32 {
+        let r = *rect;
+        let screens = &mut *(data as *mut Vec<[i32; 4]>);
+        screens.push([r.left, r.top, r.right - r.left, r.bottom - r.top]);
+        1
+    }
+    let mut screens: Vec<[i32; 4]> = Vec::new();
+    unsafe {
+        EnumDisplayMonitors(
+            std::ptr::null_mut(),
+            std::ptr::null(),
+            Some(collect),
+            &mut screens as *mut _ as isize,
+        );
+    }
+    if screens.is_empty() {
+        use windows_sys::Win32::UI::WindowsAndMessaging::{SM_CXSCREEN, SM_CYSCREEN};
+        unsafe {
+            screens.push([
+                0,
+                0,
+                GetSystemMetrics(SM_CXSCREEN),
+                GetSystemMetrics(SM_CYSCREEN),
+            ]);
+        }
+    }
+    screens.sort_by_key(|r| (r[0] != 0 || r[1] != 0, r[0], r[1]));
+    screens
+}
+impl Output {
+    pub fn target(&mut self, [x, y, w, h]: [i32; 4]) {
+        self.screen_x = x;
+        self.screen_y = y;
+        self.screen_w = w;
+        self.screen_h = h;
+    }
+}
+pub fn foreground() -> Option<String> {
+    use windows_sys::Win32::{
+        Foundation::CloseHandle,
+        System::Threading::{
+            OpenProcess, QueryFullProcessImageNameW, PROCESS_QUERY_LIMITED_INFORMATION,
+        },
+        UI::WindowsAndMessaging::{GetForegroundWindow, GetWindowThreadProcessId},
+    };
+    unsafe {
+        let mut pid = 0;
+        GetWindowThreadProcessId(GetForegroundWindow(), &mut pid);
+        let process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
+        if process.is_null() {
+            return None;
+        }
+        let mut path = [0u16; 1024];
+        let mut len = path.len() as u32;
+        let ok = QueryFullProcessImageNameW(process, 0, path.as_mut_ptr(), &mut len);
+        CloseHandle(process);
+        if ok == 0 {
+            return None;
+        }
+        String::from_utf16_lossy(&path[..len as usize])
+            .rsplit('\\')
+            .next()
+            .map(str::to_lowercase)
+    }
+}
+
+pub fn cursor() -> Option<[i32; 2]> {
+    use windows_sys::Win32::UI::WindowsAndMessaging::GetCursorPos;
+    let mut p = POINT::default();
+    (unsafe { GetCursorPos(&mut p) } != 0).then_some([p.x, p.y])
 }

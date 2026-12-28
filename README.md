@@ -1,3 +1,37 @@
+# Kindle Tablet
+
+Use a Kindle Scribe 3 as a pressure-sensitive pen tablet for macOS and Windows. Draw on the Kindle with native WetInk feedback, hover to position the pointer, and use the back of the pen to erase.
+
+[中文使用说明](kindle/README.md) · [Feature and test matrix](kindle/WACOM-PARITY.md) · [GPL-3.0-or-later](LICENSE)
+
+## Before you install
+
+This is an experimental, device-specific project. Development hardware runs Scribe 3 firmware **5.20.1.0.2** with kernel **6.6.77-lab126**, existing administrator access, KMC and KOReader LuaJIT. The installer uses a configured SSH host and registers a separate library entry. The app manages a temporary stylus driver and USB gadget configuration. Save your work and back up your device before testing. An earlier USB configuration experiment caused a kernel panic and a reboot. The current implementation checks for the original single gadget and retains the serial connection while the cable is attached. See the [device notes](kindle/README.md) for lifecycle and recovery details.
+
+## Build and use
+
+Build the device component from the repository root with Rust and an ARM hard-float target. Substitute your configured SSH alias for `kindle`.
+
+```sh
+rustup target add armv7-unknown-linux-musleabihf
+CARGO_TARGET_ARMV7_UNKNOWN_LINUX_MUSLEABIHF_LINKER=rust-lld cargo build --locked --release --manifest-path kindle/link/Cargo.toml --target armv7-unknown-linux-musleabihf
+sh kindle/install.sh kindle
+```
+
+Build the desktop client on macOS or Windows with `cargo build --locked --release --bin kindle-tablet`. On macOS, `sh kindle/package.sh` uses a local code-signing identity named `Kindle Tablet Local Signing`. Keep that identity across updates and allow Accessibility access for system pen input.
+
+1. Open **Kindle Tablet** from the Kindle library and start the desktop client.
+2. Pair by USB with a trusted computer. Paired computers can also connect over the local network using encrypted TCP. Use **Switch PC** to choose the receiver.
+3. Choose **试笔** for the test canvas or **控制电脑** for desktop input. Pinch around the point you want to zoom, drag with two fingers to pan, and tap the percentage to reset. External applications handle their own zoom shortcuts.
+
+The desktop controls support per-application pressure curves, display mapping, screen regions and shortcuts. The device and test canvas store strokes in memory. Each stroke keeps its pressure samples when zoomed or redrawn.
+
+## Credits
+
+The desktop client builds on [Zen-Ink/ratablet-open-desktop](https://github.com/Zen-Ink/ratablet-open-desktop) v0.1.1 and shares its platform input backends. The original reMarkable client remains available as `ratablet`.
+
+---
+
 # ratablet
 
 [简体中文][zh]

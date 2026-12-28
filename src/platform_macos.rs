@@ -65,6 +65,7 @@ const CAPABILITIES: i64 = 0x0001 | 0x0002 | 0x0004 | 0x0040 | 0x0080 | 0x0100 | 
 
 #[link(name = "CoreGraphics", kind = "framework")]
 unsafe extern "C" {
+    fn CGGetActiveDisplayList(max: u32, ids: *mut u32, count: *mut u32) -> i32;
     fn CGMainDisplayID() -> u32;
     fn CGDisplayBounds(display: u32) -> CGRect;
     fn CGPreflightPostEventAccess() -> bool;
@@ -126,7 +127,6 @@ impl Output {
                 "grant ratablet access in System Settings > Privacy & Security > Accessibility",
             ));
         }
-        // ponytail: map the main display only; add display selection when it is requested.
         let bounds = unsafe { CGDisplayBounds(CGMainDisplayID()) };
         if bounds.size.width <= 0.0 || bounds.size.height <= 0.0 {
             return Err(io::Error::other("macOS reported an empty main display"));
@@ -272,5 +272,66 @@ mod tests {
         assert_eq!(scale(0, 100, 1000.0), 0.0);
         assert_eq!(scale(50, 100, 1000.0), 499.5);
         assert_eq!(scale(100, 100, 1000.0), 999.0);
+    }
+}
+
+pub fn displays() -> Vec<[i32; 4]> {
+    let mut ids = [0; 32];
+    let mut count = 0;
+    unsafe {
+        if CGGetActiveDisplayList(ids.len() as u32, ids.as_mut_ptr(), &mut count) != 0 || count == 0
+        {
+            ids[0] = CGMainDisplayID();
+            count = 1;
+        }
+    }
+    ids[..count as usize]
+        .iter()
+        .map(|&id| {
+            let r = unsafe { CGDisplayBounds(id) };
+            [
+                r.origin.x as i32,
+                r.origin.y as i32,
+                r.size.width as i32,
+                r.size.height as i32,
+            ]
+        })
+        .collect()
+}
+
+impl Output {
+    pub fn target(&mut self, [x, y, w, h]: [i32; 4]) {
+        self.bounds = CGRect {
+            origin: CGPoint {
+                x: x.into(),
+                y: y.into(),
+            },
+            size: CGSize {
+                width: w.into(),
+                height: h.into(),
+            },
+        };
+    }
+}
+
+pub fn foreground() -> Option<String> {
+    objc2_app_kit::NSWorkspace::sharedWorkspace()
+        .frontmostApplication()?
+        .bundleIdentifier()
+        .map(|s| s.to_string())
+}
+
+pub fn cursor() -> Option<[i32; 2]> {
+    unsafe extern "C" {
+        fn CGEventGetLocation(event: CGEventRef) -> CGPoint;
+    }
+    unsafe {
+        let e = CGEventCreate(ptr::null());
+        if e.is_null() {
+            return None;
+        }
+        let p = CGEventGetLocation(e);
+        CFRelease(e.cast_const());
+        Some([p.x.round() as i32, p.y.round() as i32])
     }
 }
