@@ -448,9 +448,17 @@ impl eframe::App for Panel {
                 }
                 picker::Outcome::Cancel => {}
             }
-            self.pick = None;
-            ctx.send_viewport_cmd(egui::ViewportCommand::Visible(true));
-            ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
+            // Cocoa detaches the current OpenGL view when its window is dropped.
+            // Keep the picker alive until the main window has rendered again.
+            if !pick.returning {
+                ctx.send_viewport_cmd(egui::ViewportCommand::Visible(true));
+                ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
+            }
+            if cfg!(target_os = "macos") && ctx.input(|i| i.viewport().visible() == Some(false)) {
+                pick.returning = true;
+            } else {
+                self.pick = None;
+            }
             ctx.request_repaint();
         }
         let (turn, raw, status) = {

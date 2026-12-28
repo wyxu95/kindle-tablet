@@ -5,6 +5,7 @@ pub struct Picker {
     monitor: Screen,
     selection: Option<(egui::Pos2, egui::Pos2)>,
     opening: bool,
+    pub returning: bool,
 }
 
 pub enum Outcome {
@@ -29,13 +30,11 @@ impl Picker {
             monitor,
             selection: None,
             opening: true,
+            returning: false,
         }
     }
 
     pub fn show(&mut self, ctx: &egui::Context, screens: &[Screen], lang: Language) -> Outcome {
-        if !screens.contains(&self.monitor) {
-            return Outcome::Cancel;
-        }
         let [x, y, w, h] = self.monitor.map(|v| v as f32);
         let target = Rect::from_min_size(pos2(x, y), vec2(w, h));
         let builder = egui::ViewportBuilder::default()
@@ -52,7 +51,14 @@ impl Picker {
         ctx.show_viewport_immediate(
             egui::ViewportId::from_hash_of("canvas-picker"),
             builder,
-            |ui, _| self.overlay(ui, target, lang),
+            |ui, _| {
+                if self.returning || !screens.contains(&self.monitor) {
+                    ui.ctx().send_viewport_cmd(ViewportCommand::Visible(false));
+                    Outcome::Cancel
+                } else {
+                    self.overlay(ui, target, lang)
+                }
+            },
         )
     }
 
