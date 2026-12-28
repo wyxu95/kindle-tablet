@@ -4,6 +4,16 @@ Use a Kindle Scribe 3 as a pressure-sensitive pen tablet for macOS and Windows. 
 
 [中文使用说明](kindle/README.md) · [Feature and test matrix](kindle/WACOM-PARITY.md) · [GPL-3.0-or-later](LICENSE)
 
+## Screenshots
+
+![Pressure controls and test canvas in the macOS client](docs/screenshots/macos.png)
+
+The macOS client and a Scribe 3 replay the same generated pen strokes. The two offscreen captures from the Kindle show how stroke widths scale with the drawing.
+
+| Kindle · 100% | Kindle · 170% |
+| --- | --- |
+| ![Kindle at original scale](docs/screenshots/kindle-100.png) | ![Zoomed Kindle view](docs/screenshots/kindle-170.png) |
+
 ## Before you install
 
 This is an experimental, device-specific project. Development hardware runs Scribe 3 firmware **5.20.1.0.2** with kernel **6.6.77-lab126**, existing administrator access, KMC and KOReader LuaJIT. The installer uses a configured SSH host and registers a separate library entry. The app manages a temporary stylus driver and USB gadget configuration. Save your work and back up your device before testing. An earlier USB configuration experiment caused a kernel panic and a reboot. The current implementation checks for the original single gadget and retains the serial connection while the cable is attached. See the [device notes](kindle/README.md) for lifecycle and recovery details.

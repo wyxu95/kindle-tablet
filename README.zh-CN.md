@@ -4,6 +4,16 @@
 
 本项目基于 [ratablet](https://github.com/Zen-Ink/ratablet-open-desktop)，采用 GPL-3.0-or-later 许可证。下方保留原版 reMarkable 客户端的说明。
 
+## 界面截图
+
+![Mac 客户端的压感曲线和试笔画布](docs/screenshots/macos.png)
+
+同一组示例笔迹在 Mac 客户端和 Scribe 3 上回放。下图来自 Kindle 真机离屏渲染，放大后仍保留每笔的粗细变化。
+
+| Kindle · 100% | Kindle · 170% |
+| --- | --- |
+| ![Kindle 原始视图](docs/screenshots/kindle-100.png) | ![Kindle 放大视图](docs/screenshots/kindle-170.png) |
+
 ---
 
 # ratablet
