@@ -6,6 +6,8 @@ const KEY: &str = "tablet.profiles.v1";
 #[path = "language.rs"]
 mod language;
 use language::Language;
+#[path = "picker.rs"]
+mod picker;
 
 pub struct Panel {
     language: Language,
@@ -21,7 +23,7 @@ pub struct Panel {
     pan: Option<(egui::Pos2, tablet_link::View)>,
     backup: String,
     notice: String,
-    pick: Option<(Instant, Option<[i32; 2]>)>,
+    pick: Option<picker::Picker>,
 }
 impl Panel {
     pub fn new(shared: Shared, screens: Vec<Screen>, cc: &eframe::CreationContext<'_>) -> Self {
@@ -238,65 +240,29 @@ impl Panel {
                     }
                 });
             if !p.desktop {
-                if let Some((at, first)) = self.pick {
-                    let left = 3. - at.elapsed().as_secs_f32();
-                    ui.label(format!(
-                        "{} {} · {:.1} s",
-                        tr("Point to the"),
-                        if first.is_some() {
-                            tr("bottom right")
-                        } else {
-                            tr("top left")
-                        },
-                        left.max(0.)
-                    ));
-                    if ui.button(tr("Cancel")).clicked() {
-                        self.pick = None;
-                    } else if left <= 0. {
-                        self.pick = None;
-                        if let Some([a, b]) = platform::cursor() {
-                            let x = (a - monitor[0]).clamp(0, monitor[2] - 1);
-                            let y = (b - monitor[1]).clamp(0, monitor[3] - 1);
-                            if let Some([u, v]) = first {
-                                if (u - x).abs() >= 30 && (v - y).abs() >= 30 {
-                                    p.crop = Some([
-                                        x.min(u),
-                                        y.min(v),
-                                        (u - x).abs() + 1,
-                                        (v - y).abs() + 1,
-                                    ]);
-                                }
-                            } else {
-                                self.pick = Some((Instant::now(), Some([x, y])));
-                            }
-                        }
+                ui.horizontal(|ui| {
+                    if ui.button(tr("Select canvas")).clicked() {
+                        self.pick = Some(picker::Picker::new(monitor));
+                        ui.ctx().request_repaint();
                     }
-                } else {
+                    if ui.button(tr("Full display")).clicked() {
+                        p.crop = None;
+                    }
+                });
+                if let Some(r) = &mut p.crop {
                     ui.horizontal(|ui| {
-                        if ui.button(tr("Pick corners")).clicked() {
-                            self.pick = Some((Instant::now(), None));
-                        }
-                        if ui.button(tr("Full display")).clicked() {
-                            p.crop = None;
+                        ui.label(tr("Left / Top"));
+                        for i in 0..2 {
+                            ui.add(egui::DragValue::new(&mut r[i]).range(0..=monitor[i + 2] - 30));
                         }
                     });
-                    if let Some(r) = &mut p.crop {
-                        ui.horizontal(|ui| {
-                            ui.label(tr("Left / Top"));
-                            for i in 0..2 {
-                                ui.add(
-                                    egui::DragValue::new(&mut r[i]).range(0..=monitor[i + 2] - 30),
-                                );
-                            }
-                        });
-                        ui.horizontal(|ui| {
-                            ui.label(tr("Width / Height"));
-                            for i in 0..2 {
-                                let limit = monitor[i + 2] - r[i];
-                                ui.add(egui::DragValue::new(&mut r[i + 2]).range(30..=limit));
-                            }
-                        });
-                    }
+                    ui.horizontal(|ui| {
+                        ui.label(tr("Width / Height"));
+                        for i in 0..2 {
+                            let limit = monitor[i + 2] - r[i];
+                            ui.add(egui::DragValue::new(&mut r[i + 2]).range(30..=limit));
+                        }
+                    });
                 }
             }
             let screen = p.screen(&self.screens);
@@ -438,7 +404,7 @@ impl eframe::App for Panel {
                 .apps
                 .get_mut(&self.edited)
                 .unwrap_or(&mut self.profiles.global);
-            if d.next_display {
+            if d.next_display && self.pick.is_none() {
                 let current = profile.monitor(&self.screens);
                 profile.desktop = false;
                 profile.crop = None;
@@ -465,6 +431,28 @@ impl eframe::App for Panel {
     fn ui(&mut self, ui: &mut egui::Ui, _: &mut eframe::Frame) {
         let lang = self.language.resolve(&self.locale);
         let tr = |s: &'static str| lang.text(s);
+        if let Some(pick) = &mut self.pick {
+            let ctx = ui.ctx();
+            match pick.show(ctx, &self.screens, lang) {
+                picker::Outcome::Selecting => {
+                    ctx.send_viewport_cmd(egui::ViewportCommand::Visible(false));
+                    return;
+                }
+                picker::Outcome::Apply(rect) => {
+                    let profile = self
+                        .profiles
+                        .apps
+                        .get_mut(&self.edited)
+                        .unwrap_or(&mut self.profiles.global);
+                    profile.crop = Some(rect);
+                }
+                picker::Outcome::Cancel => {}
+            }
+            self.pick = None;
+            ctx.send_viewport_cmd(egui::ViewportCommand::Visible(true));
+            ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
+            ctx.request_repaint();
+        }
         let (turn, raw, status) = {
             let s = self.shared.lock().unwrap();
             (s.turn, s.raw, s.status.clone())

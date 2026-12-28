@@ -365,6 +365,8 @@ fn main() -> eframe::Result {
     }));
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
+            // The canvas picker shares the main window’s GL configuration.
+            .with_transparent(true)
             .with_inner_size([940., 650.])
             .with_min_inner_size([780., 560.]),
         ..Default::default()

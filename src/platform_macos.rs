@@ -320,18 +320,3 @@ pub fn foreground() -> Option<String> {
         .bundleIdentifier()
         .map(|s| s.to_string())
 }
-
-pub fn cursor() -> Option<[i32; 2]> {
-    unsafe extern "C" {
-        fn CGEventGetLocation(event: CGEventRef) -> CGPoint;
-    }
-    unsafe {
-        let e = CGEventCreate(ptr::null());
-        if e.is_null() {
-            return None;
-        }
-        let p = CGEventGetLocation(e);
-        CFRelease(e.cast_const());
-        Some([p.x.round() as i32, p.y.round() as i32])
-    }
-}

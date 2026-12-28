@@ -211,9 +211,3 @@ pub fn foreground() -> Option<String> {
             .map(str::to_lowercase)
     }
 }
-
-pub fn cursor() -> Option<[i32; 2]> {
-    use windows_sys::Win32::UI::WindowsAndMessaging::GetCursorPos;
-    let mut p = POINT::default();
-    (unsafe { GetCursorPos(&mut p) } != 0).then_some([p.x, p.y])
-}
