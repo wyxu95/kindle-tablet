@@ -136,7 +136,7 @@ fn client_id() -> io::Result<[u8; 8]> {
     }
     fs::read(path)?
         .try_into()
-        .map_err(|_| io::Error::other("电脑标识损坏"))
+        .map_err(|_| io::Error::other("Invalid computer ID"))
 }
 fn connect() -> io::Result<Device> {
     let id = client_id()?;
@@ -150,7 +150,7 @@ fn connect() -> io::Result<Device> {
         let mut reply = [0; 64];
         serial.read_exact(&mut reply[..FOUND.len()])?;
         if &reply[..FOUND.len()] != FOUND {
-            return Err(io::Error::other("USB 握手失败"));
+            return Err(io::Error::other("USB handshake failed"));
         }
         let mut key = [0; 32];
         serial.read_exact(&mut key)?;
@@ -170,9 +170,9 @@ fn connect() -> io::Result<Device> {
         return Ok(Device::Usb(serial));
     }
     let key: [u8; 32] = fs::read(key_path())
-        .map_err(|_| io::Error::other("首次连接请插入 USB 数据线"))?
+        .map_err(|_| io::Error::other("Connect by USB to pair for the first time."))?
         .try_into()
-        .map_err(|_| io::Error::other("请重新插线配对"))?;
+        .map_err(|_| io::Error::other("Reconnect by USB to pair again."))?;
     let udp = UdpSocket::bind("0.0.0.0:0")?;
     udp.set_broadcast(true)?;
     udp.set_read_timeout(Some(Duration::from_millis(400)))?;
@@ -190,9 +190,9 @@ fn connect() -> io::Result<Device> {
     let mut reply = [0; 64];
     let (n, peer) = udp
         .recv_from(&mut reply)
-        .map_err(|_| io::Error::other("请打开 Kindle 书库中的 Kindle Tablet"))?;
+        .map_err(|_| io::Error::other("Open Kindle Tablet in your Kindle library."))?;
     if &reply[..n] != FOUND {
-        return Err(io::Error::other("等待设备响应"));
+        return Err(io::Error::other("Waiting for the tablet"));
     }
     let stream = TcpStream::connect_timeout(&peer, Duration::from_millis(500))?;
     let mut link = Link::connect(stream, &key, true)?;
@@ -206,9 +206,9 @@ fn session(shared: &Shared, ctx: &egui::Context) -> io::Result<()> {
     shared.lock().unwrap().stats = Stats::default();
     let usb = matches!(dev, Device::Usb(_));
     shared.lock().unwrap().status = if usb {
-        "USB 已连接"
+        "USB connected"
     } else {
-        "Wi-Fi 已连接"
+        "Wi-Fi connected"
     }
     .into();
     let mut assist = Assist::default();
@@ -247,7 +247,7 @@ fn session(shared: &Shared, ctx: &egui::Context) -> io::Result<()> {
             d.status = format!(
                 "{} {}",
                 if usb { "USB" } else { "Wi-Fi" },
-                if standby { "待切换" } else { "已连接" }
+                if standby { "standby" } else { "connected" }
             );
             d.pen = PenState::default();
             d.stats = Stats::default();
@@ -347,7 +347,7 @@ fn session(shared: &Shared, ctx: &egui::Context) -> io::Result<()> {
 fn main() -> eframe::Result {
     let screens = platform::displays();
     let state = Arc::new(Mutex::new(State {
-        status: "正在连接".into(),
+        status: "Connecting…".into(),
         settings: Settings {
             profile: Profile::default(),
             test: std::env::args().any(|a| a == "--test-pad"),

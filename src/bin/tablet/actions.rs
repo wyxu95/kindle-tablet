@@ -1,15 +1,15 @@
 use super::*;
 
 pub const KEY_NAMES: [&str; 9] = [
-    "撤销",
-    "重做",
-    "画笔",
-    "橡皮",
-    "减小笔刷",
-    "增大笔刷",
-    "缩小",
-    "放大",
-    "重置缩放",
+    "Undo",
+    "Redo",
+    "Brush",
+    "Eraser",
+    "Brush smaller",
+    "Brush larger",
+    "Zoom out",
+    "Zoom in",
+    "Reset zoom",
 ];
 pub const KEYS: &[u8; 9] = b"URBE[]-+F";
 pub const DEFAULT_KEYS: [&str; 9] = [
@@ -98,7 +98,7 @@ pub fn send(chord: Chord) -> io::Result<()> {
             }
         }
         if down.is_null() || up.is_null() {
-            return Err(io::Error::other("创建按键事件失败"));
+            return Err(io::Error::other("Could not create keyboard events"));
         }
     }
     Ok(())

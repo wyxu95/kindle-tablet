@@ -12,6 +12,8 @@ Rendered offscreen on a Kindle Scribe 3 using sample pen strokes.
 
 ## macOS · Pen settings and test canvas
 
+The desktop app follows your system language by default. Choose English or Simplified Chinese in the top-right menu to save a preference.
+
 ![macOS · Pen settings and test canvas](docs/screenshots/macos.png)
 
 ## Before you install

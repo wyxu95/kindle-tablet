@@ -3,7 +3,13 @@ use egui::{vec2, Color32, RichText, Stroke};
 const ACCENT: Color32 = Color32::from_rgb(73, 202, 176);
 const KEY: &str = "tablet.profiles.v1";
 
+#[path = "language.rs"]
+mod language;
+use language::Language;
+
 pub struct Panel {
+    language: Language,
+    locale: String,
     shared: Shared,
     screens: Vec<Screen>,
     profiles: Profiles,
@@ -38,9 +44,13 @@ impl Panel {
         style.visuals.selection.bg_fill = Color32::from_rgb(28, 101, 96);
         style.spacing.item_spacing = vec2(8., 10.);
         style.spacing.button_padding = vec2(9., 6.);
-        style.spacing.slider_width = 148.;
+        style.spacing.slider_width = 124.;
         cc.egui_ctx.set_global_style(style);
         Self {
+            locale: sys_locale::get_locale().unwrap_or_default(),
+            language: Language::from_saved(
+                cc.storage.and_then(|s| s.get_string("language")).as_deref(),
+            ),
             shared,
             screens,
             profiles,
@@ -56,7 +66,9 @@ impl Panel {
         }
     }
     fn controls(&mut self, ui: &mut egui::Ui, turn: u8, raw: f32) {
-        ui.collapsing("配置备份与恢复", |ui| {
+        let lang = self.language.resolve(&self.locale);
+        let tr = |s: &'static str| lang.text(s);
+        ui.collapsing(tr("Backup & restore"), |ui| {
             let dir = key_path().with_file_name("profiles");
             ui.small(dir.display().to_string());
             ui.text_edit_singleline(&mut self.backup);
@@ -66,20 +78,20 @@ impl Panel {
                     .chars()
                     .all(|c| c.is_alphanumeric() || matches!(c, '-' | '_'))
             {
-                ui.label("名称可包含文字、数字、横线或下划线");
+                ui.label(tr("Use letters, numbers, hyphens or underscores."));
                 return;
             }
             let file = dir.join(format!("{name}.ron"));
             ui.horizontal(|ui| {
-                if ui.button("导出快照").clicked() {
+                if ui.button(tr("Export")).clicked() {
                     let result = (|| -> io::Result<()> {
                         let text = ron::to_string(&self.profiles).map_err(io::Error::other)?;
                         fs::create_dir_all(&dir)?;
                         fs::File::create_new(&file)?.write_all(text.as_bytes())
                     })();
-                    self.notice = result.map_or_else(|e| e.to_string(), |_| "已导出".into());
+                    self.notice = result.map_or_else(|e| e.to_string(), |_| "Backup saved".into());
                 }
-                if ui.button("导入并恢复").clicked() {
+                if ui.button(tr("Import & restore")).clicked() {
                     match fs::read_to_string(&file)
                         .map_err(|e| e.to_string())
                         .and_then(|s| Profiles::from_backup(&s))
@@ -89,31 +101,31 @@ impl Panel {
                             self.edited.clear();
                             self.active.clear();
                             self.pick = None;
-                            self.notice = "已恢复".into();
+                            self.notice = "Backup restored".into();
                         }
                         Err(e) => self.notice = e,
                     }
                 }
             });
-            ui.small(&self.notice);
+            ui.small(lang.text(&self.notice));
         });
-        ui.label(RichText::new("应用配置").weak());
+        ui.label(RichText::new(tr("Application profile")).weak());
         egui::ComboBox::from_id_salt("apps")
             .width(ui.available_width())
             .selected_text(if self.edited.is_empty() {
-                "全局默认"
+                tr("Global defaults")
             } else {
                 &self.edited
             })
             .show_ui(ui, |ui| {
-                ui.selectable_value(&mut self.edited, String::new(), "全局默认");
+                ui.selectable_value(&mut self.edited, String::new(), tr("Global defaults"));
                 for name in self.profiles.apps.keys() {
                     ui.selectable_value(&mut self.edited, name.clone(), name);
                 }
             });
         if !self.active.is_empty() && !self.profiles.apps.contains_key(&self.active) {
             if ui
-                .button(format!("＋  为 {} 单独配置", self.active))
+                .button(format!("+  {} {}", tr("Add profile for"), self.active))
                 .clicked()
             {
                 self.edited = self.active.clone();
@@ -122,19 +134,21 @@ impl Panel {
                     .insert(self.edited.clone(), self.profiles.global);
             }
         }
-        if !self.edited.is_empty() && ui.small_button("删除此应用配置").clicked() {
+        if !self.edited.is_empty() && ui.small_button(tr("Remove profile")).clicked() {
             self.profiles.apps.remove(&self.edited);
             self.profiles.keys.remove(&self.edited);
             self.edited.clear();
         }
         ui.separator();
         ui.horizontal(|ui| {
-            ui.selectable_value(&mut self.tab, 0, "屏幕映射");
-            ui.selectable_value(&mut self.tab, 1, "压感与按键");
-            ui.selectable_value(&mut self.tab, 2, "快捷键");
+            ui.selectable_value(&mut self.tab, 0, tr("Mapping"));
+            ui.selectable_value(&mut self.tab, 1, tr("Pen & buttons"));
+            ui.selectable_value(&mut self.tab, 2, tr("Shortcuts"));
         });
         if self.tab == 2 {
-            ui.label("Mod 对应 Mac 的 ⌘、Windows 的 Ctrl。空白表示关闭。");
+            ui.label(tr(
+                "Mod is Command on Mac and Ctrl on Windows. Leave a field blank to disable it.",
+            ));
             let inherited = self
                 .profiles
                 .keys
@@ -150,7 +164,7 @@ impl Panel {
             let mut changed = false;
             for (name, key) in actions::KEY_NAMES.iter().zip(&mut keys) {
                 ui.horizontal(|ui| {
-                    ui.add_sized([85., 24.], egui::Label::new(*name));
+                    ui.add_sized([85., 24.], egui::Label::new(tr(name)));
                     changed |= ui
                         .add(egui::TextEdit::singleline(key).desired_width(140.))
                         .changed();
@@ -162,10 +176,12 @@ impl Panel {
             if changed {
                 self.profiles.keys.insert(self.edited.clone(), keys);
             }
-            if ui.button("恢复快捷键").clicked() {
+            if ui.button(tr("Reset shortcuts")).clicked() {
                 self.profiles.keys.remove(&self.edited);
             }
-            ui.small("支持 Mod、Shift、Alt、Ctrl 加字母、数字、[ ] - =、Space、Tab、Esc。");
+            ui.small(tr(
+                "Combine Mod, Shift, Alt or Ctrl with a letter, digit, [ ] - =, Space, Tab or Esc.",
+            ));
             return;
         }
         let p = self
@@ -174,27 +190,27 @@ impl Panel {
             .get_mut(&self.edited)
             .unwrap_or(&mut self.profiles.global);
         if self.tab == 0 {
-            ui.label("目标显示器");
+            ui.label(tr("Display"));
             let monitor = p.monitor(&self.screens);
             let name = |r: Screen| {
                 let [x, y, w, h] = r;
                 let location = if x == 0 && y == 0 {
-                    "主屏"
+                    tr("Main")
                 } else if x < 0 {
-                    "左侧"
+                    tr("Left")
                 } else if x > 0 {
-                    "右侧"
+                    tr("Right")
                 } else if y < 0 {
-                    "上方"
+                    tr("Above")
                 } else {
-                    "下方"
+                    tr("Below")
                 };
                 format!("{location}   {w} × {h}")
             };
             egui::ComboBox::from_id_salt("screen")
                 .width(ui.available_width())
                 .selected_text(if p.desktop {
-                    "整个桌面".into()
+                    tr("All displays").into()
                 } else {
                     name(monitor)
                 })
@@ -215,7 +231,7 @@ impl Panel {
                             self.pick = None;
                         }
                     }
-                    if ui.selectable_label(p.desktop, "整个桌面").clicked() {
+                    if ui.selectable_label(p.desktop, tr("All displays")).clicked() {
                         p.desktop = true;
                         p.crop = None;
                         self.pick = None;
@@ -225,11 +241,16 @@ impl Panel {
                 if let Some((at, first)) = self.pick {
                     let left = 3. - at.elapsed().as_secs_f32();
                     ui.label(format!(
-                        "鼠标停在画布{}角，{:.1} 秒后取点",
-                        if first.is_some() { "右下" } else { "左上" },
+                        "{} {} · {:.1} s",
+                        tr("Point to the"),
+                        if first.is_some() {
+                            tr("bottom right")
+                        } else {
+                            tr("top left")
+                        },
                         left.max(0.)
                     ));
-                    if ui.button("取消取点").clicked() {
+                    if ui.button(tr("Cancel")).clicked() {
                         self.pick = None;
                     } else if left <= 0. {
                         self.pick = None;
@@ -252,16 +273,16 @@ impl Panel {
                     }
                 } else {
                     ui.horizontal(|ui| {
-                        if ui.button("取画布两角").clicked() {
+                        if ui.button(tr("Pick corners")).clicked() {
                             self.pick = Some((Instant::now(), None));
                         }
-                        if ui.button("恢复整屏").clicked() {
+                        if ui.button(tr("Full display")).clicked() {
                             p.crop = None;
                         }
                     });
                     if let Some(r) = &mut p.crop {
                         ui.horizontal(|ui| {
-                            ui.label("左 / 上");
+                            ui.label(tr("Left / Top"));
                             for i in 0..2 {
                                 ui.add(
                                     egui::DragValue::new(&mut r[i]).range(0..=monitor[i + 2] - 30),
@@ -269,7 +290,7 @@ impl Panel {
                             }
                         });
                         ui.horizontal(|ui| {
-                            ui.label("宽 / 高");
+                            ui.label(tr("Width / Height"));
                             for i in 0..2 {
                                 let limit = monitor[i + 2] - r[i];
                                 ui.add(egui::DragValue::new(&mut r[i + 2]).range(30..=limit));
@@ -280,14 +301,13 @@ impl Panel {
             }
             let screen = p.screen(&self.screens);
             ui.horizontal(|ui| {
-                ui.label("方向");
+                ui.label(tr("Rotation"));
                 egui::ComboBox::from_id_salt("turn")
-                    .selected_text(
-                        p.rotation
-                            .map_or("跟随 Kindle".into(), |t| format!("{}°", t as u16 * 90)),
-                    )
+                    .selected_text(p.rotation.map_or(tr("Follow Kindle").into(), |t| {
+                        format!("{}°", t as u16 * 90)
+                    }))
                     .show_ui(ui, |ui| {
-                        ui.selectable_value(&mut p.rotation, None, "跟随 Kindle");
+                        ui.selectable_value(&mut p.rotation, None, tr("Follow Kindle"));
                         for t in 0..4 {
                             ui.selectable_value(
                                 &mut p.rotation,
@@ -297,7 +317,7 @@ impl Panel {
                         }
                     });
             });
-            ui.checkbox(&mut p.proportional, "保持宽高比");
+            ui.checkbox(&mut p.proportional, tr("Keep aspect ratio"));
             let s = Settings {
                 profile: *p,
                 screen,
@@ -319,12 +339,13 @@ impl Panel {
                 vec2(w * size.x, h * size.y),
             );
             ui.painter().rect_filled(region, 2., ACCENT);
-            slider(ui, "区域大小", &mut p.size, 0.2..=1.);
-            slider(ui, "水平位置", &mut p.offset[0], 0.0..=1.);
-            slider(ui, "垂直位置", &mut p.offset[1], 0.0..=1.);
+            slider(ui, tr("Area size"), &mut p.size, 0.2..=1.);
+            slider(ui, tr("Horizontal"), &mut p.offset[0], 0.0..=1.);
+            slider(ui, tr("Vertical"), &mut p.offset[1], 0.0..=1.);
         } else {
             ui.horizontal(|ui| {
-                for (value, label) in [(0.65, "轻柔"), (1., "标准"), (1.6, "硬朗")] {
+                for (value, label) in [(0.65, tr("Soft")), (1., tr("Standard")), (1.6, tr("Firm"))]
+                {
                     ui.selectable_value(&mut p.gamma, value, label);
                 }
             });
@@ -341,23 +362,23 @@ impl Panel {
                 Stroke::new(2., ACCENT),
             ));
             ui.painter().circle_filled(plot(raw), 4., Color32::WHITE);
-            slider(ui, "曲线指数", &mut p.gamma, 0.3..=3.);
-            slider(ui, "落笔阈值", &mut p.threshold, 0.0..=0.4);
-            slider(ui, "满压阈值", &mut p.full, 0.5..=1.);
-            slider(ui, "橡皮曲线", &mut p.eraser_gamma, 0.3..=3.);
-            ui.checkbox(&mut p.tip_assist, "抬笔辅助（3 像素内）");
-            ui.label("按住笔侧键");
+            slider(ui, tr("Gamma"), &mut p.gamma, 0.3..=3.);
+            slider(ui, tr("Threshold"), &mut p.threshold, 0.0..=0.4);
+            slider(ui, tr("Max pressure"), &mut p.full, 0.5..=1.);
+            slider(ui, tr("Eraser curve"), &mut p.eraser_gamma, 0.3..=3.);
+            ui.checkbox(&mut p.tip_assist, tr("Tip-up assist (3 px)"));
+            ui.label(tr("Hold the pen button"));
             ui.horizontal(|ui| {
-                ui.selectable_value(&mut p.side, Side::Barrel, "原生侧键");
-                ui.selectable_value(&mut p.side, Side::Erase, "橡皮擦");
-                ui.selectable_value(&mut p.side, Side::Off, "关闭");
+                ui.selectable_value(&mut p.side, Side::Barrel, tr("Native"));
+                ui.selectable_value(&mut p.side, Side::Erase, tr("Eraser"));
+                ui.selectable_value(&mut p.side, Side::Off, tr("Off"));
             });
             ui.horizontal(|ui| {
-                ui.selectable_value(&mut p.side, Side::Precision, "精细定位 ¼");
-                ui.selectable_value(&mut p.side, Side::Hold, "锁定压力");
+                ui.selectable_value(&mut p.side, Side::Precision, tr("Precision ¼"));
+                ui.selectable_value(&mut p.side, Side::Hold, tr("Pressure hold"));
             });
         }
-        if ui.small_button("恢复本配置默认值").clicked() {
+        if ui.small_button(tr("Reset profile")).clicked() {
             *p = Profile::DEFAULT;
         }
     }
@@ -371,6 +392,7 @@ fn slider(ui: &mut egui::Ui, label: &str, value: &mut f32, range: std::ops::Rang
 }
 impl eframe::App for Panel {
     fn save(&mut self, storage: &mut dyn eframe::Storage) {
+        storage.set_string("language", self.language.code().into());
         eframe::set_value(storage, KEY, &self.profiles);
         storage.set_string(
             "test-mode",
@@ -441,6 +463,8 @@ impl eframe::App for Panel {
         }
     }
     fn ui(&mut self, ui: &mut egui::Ui, _: &mut eframe::Frame) {
+        let lang = self.language.resolve(&self.locale);
+        let tr = |s: &'static str| lang.text(s);
         let (turn, raw, status) = {
             let s = self.shared.lock().unwrap();
             (s.turn, s.raw, s.status.clone())
@@ -450,17 +474,26 @@ impl eframe::App for Panel {
             ui.horizontal(|ui| {
                 ui.heading("Kindle Scribe 3");
                 ui.colored_label(
-                    if status.ends_with("已连接") {
+                    if status.ends_with("connected") {
                         ACCENT
                     } else {
                         Color32::LIGHT_GRAY
                     },
-                    status,
+                    lang.text(&status),
                 );
                 #[cfg(target_os = "macos")]
-                if !platform::has_post_event_access() && ui.button("授权辅助功能").clicked() {
+                if !platform::has_post_event_access() && ui.button(tr("Allow Accessibility")).clicked() {
                     let _ = platform::open_accessibility_settings();
                 }
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    egui::ComboBox::from_id_salt("language")
+                        .selected_text(self.language.name(lang))
+                        .show_ui(ui, |ui| {
+                            for option in [Language::System, Language::English, Language::Chinese] {
+                                ui.selectable_value(&mut self.language, option, option.name(lang));
+                            }
+                        });
+                });
             });
             ui.separator();
             ui.horizontal_top(|ui| {
@@ -479,46 +512,45 @@ impl eframe::App for Panel {
                     let mut d = self.shared.lock().unwrap();
                     ui.horizontal(|ui| {
                         if ui
-                            .selectable_value(&mut d.settings.test, true, "试笔")
+                            .selectable_value(&mut d.settings.test, true, tr("Test pad"))
                             .changed()
                         {
                             d.strokes.clear();
                             d.preview.redo.clear();
                         }
                         if ui
-                            .selectable_value(&mut d.settings.test, false, "控制电脑")
+                            .selectable_value(&mut d.settings.test, false, tr("Control computer"))
                             .changed()
                         {
                             d.strokes.clear();
                             d.preview.redo.clear();
                         }
-                        if ui.button("清空试笔区").clicked() {
+                        if ui.button(tr("Clear pad")).clicked() {
                             d.strokes.clear();
                             d.preview.redo.clear();
                         }
                     });
                     let pen = d.pen;
                     ui.small(format!(
-                        "最近报告率 {:.0} Hz    ·    本次连接缺帧 {}",
-                        d.stats.hz, d.stats.lost
+                        "{} {:.0} Hz    ·    {} {}", tr("Report rate"), d.stats.hz, tr("Dropped frames"), d.stats.lost
                     ));
                     ui.label(format!(
-                        "{}    压力  {:.0} / 4095    倾斜  {:.0}°   {:.0}°    方向  {}°",
+                        "{}    {}  {:.0} / 4095    {}  {:.0}°   {:.0}°    {}  {}°",
                         if pen.eraser {
-                            "橡皮擦"
+                            tr("Eraser")
                         } else if pen.stylus1 || pen.stylus2 {
-                            "侧键"
+                            tr("Side button")
                         } else if pen.touch {
-                            "书写"
+                            tr("Drawing")
                         } else if pen.tool_pen {
-                            "悬停"
+                            tr("Hovering")
                         } else {
-                            "待机"
+                            tr("Idle")
                         },
-                        d.raw * 4095.,
+                        tr("Pressure"), d.raw * 4095., tr("Tilt"),
                         pen.tilt_x as f32 / 100.,
                         pen.tilt_y as f32 / 100.,
-                        d.settings.profile.rotation.unwrap_or(turn) as u16 * 90
+                        tr("Rotation"), d.settings.profile.rotation.unwrap_or(turn) as u16 * 90
                     ));
                     ui.add(
                         egui::ProgressBar::new(d.pressure)
@@ -527,12 +559,12 @@ impl eframe::App for Panel {
                     );
                     if !d.settings.test {
                         self.pan = None;
-                        ui.label("已选择系统笔输入。切换到绘图软件后可直接书写。");
+                        ui.label(tr("Pen input is active. Switch to your drawing app to start drawing."));
                         #[cfg(target_os = "macos")]
                         if !platform::has_post_event_access() {
                             ui.colored_label(
                                 Color32::LIGHT_RED,
-                                "请在系统设置中允许 Kindle Tablet 使用辅助功能。",
+                                tr("Allow Kindle Tablet in System Settings → Privacy & Security → Accessibility."),
                             );
                         }
                     } else {
@@ -552,13 +584,13 @@ impl eframe::App for Panel {
                             if ui.button("+").clicked() {
                                 viewport = viewport.moved(center, center, 1.2);
                             }
-                            if ui.button("复位").clicked() {
+                            if ui.button(tr("Reset")).clicked() {
                                 viewport = tablet_link::View::default();
                             }
                             ui.small(format!(
-                                "拖动画布 · {} · 笔刷 {:+}",
-                                if d.preview.erase { "橡皮" } else { "画笔" },
-                                d.preview.brush
+                                "{} · {} · {} {:+}", tr("Drag to pan"),
+                                if d.preview.erase { tr("Eraser") } else { tr("Brush") },
+                                tr("Brush size"), d.preview.brush
                             ));
                         });
                         let aspect = d.settings.aspect();

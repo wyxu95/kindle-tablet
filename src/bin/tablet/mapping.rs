@@ -384,7 +384,7 @@ impl Profiles {
                     r.iter().any(|v| !(0..=100000).contains(v)) || r[2] < 30 || r[3] < 30
                 })
             {
-                return Err("映射或压感参数超出范围".into());
+                return Err("Mapping or pressure settings are out of range.".into());
             }
         }
         Ok(profiles)
