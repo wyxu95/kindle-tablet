@@ -4,15 +4,24 @@ Use a Kindle Scribe 3 as a pressure-sensitive pen tablet for macOS and Windows. 
 
 [中文使用说明](kindle/README.md) · [Feature and test matrix](kindle/WACOM-PARITY.md) · [GPL-3.0-or-later](LICENSE)
 
-## Screenshots
+## On the Kindle Scribe 3
 
-![Pressure controls and test canvas in the macOS client](docs/screenshots/macos.png)
+![Kindle Scribe 3 · USB](docs/screenshots/kindle-toolbar.png)
 
-The macOS client and a Scribe 3 replay the same generated pen strokes. The two offscreen captures from the Kindle show how stroke widths scale with the drawing.
+The live USB toolbar is shown above. The full landscape views below were rendered offscreen on the same Scribe 3 using generated pen strokes.
 
-| Kindle · 100% | Kindle · 170% |
-| --- | --- |
-| ![Kindle at original scale](docs/screenshots/kindle-100.png) | ![Zoomed Kindle view](docs/screenshots/kindle-170.png) |
+![Kindle Scribe 3 · 100%](docs/screenshots/kindle-100.png)
+
+<details>
+<summary>View the Kindle canvas at 170% zoom</summary>
+
+![Kindle Scribe 3 · 170%](docs/screenshots/kindle-170.png)
+
+</details>
+
+## macOS · Pen settings and test canvas
+
+![macOS · Pen settings and test canvas](docs/screenshots/macos.png)
 
 ## Before you install
 
