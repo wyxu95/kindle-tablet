@@ -164,10 +164,15 @@ pub fn mapped(report: Report, s: Settings) -> PenState {
     let flags = v(5);
     let raw = v(2) as f32 / 4095.;
     let eraser = flags & 4 != 0 || (flags & 2 != 0 && flags & 8 != 0 && p.side == Side::Erase);
-    let touch = active && flags & 1 != 0 && (eraser || raw >= p.threshold);
+    // A stroke just outside the active rectangle can still erase pixels inside it.
+    // Clip the preview when painting, and keep OS pointers inside the mapped area.
+    let outside_eraser = s.test && eraser;
+    let touch = (active || outside_eraser) && flags & 1 != 0 && (eraser || raw >= p.threshold);
+    let coord =
+        |n: f32| ((if outside_eraser { n } else { n.clamp(0., 1.) }) * 65535.).round() as i32;
     PenState {
-        x: (u.clamp(0., 1.) * 65535.).round() as i32,
-        y: (vpos.clamp(0., 1.) * 65535.).round() as i32,
+        x: coord(u),
+        y: coord(vpos),
         pressure: if touch {
             let pressure = if eraser {
                 raw.clamp(0., 1.).powf(p.eraser_gamma)
@@ -400,4 +405,22 @@ fn profiles_round_trip_without_pairing_data() {
     let loaded = Profiles::from_backup(&text).unwrap();
     assert_eq!(loaded.apps["org.krita"].crop, Some([520, 190, 670, 900]));
     assert!(Profiles::from_backup(&text.replace("gamma:1.0", "gamma:8.0")).is_err());
+}
+
+#[test]
+fn preview_keeps_eraser_path_crossing_the_active_edge() {
+    let mut s = Settings {
+        test: true,
+        profile: Profile::default(),
+        screen: [0, 0, 1920, 1200],
+    };
+    // In landscape the active area's top edge is at x=245.5 panel pixels.
+    let mut report = [0; 16];
+    report[..2].copy_from_slice(&((233. * 16782. / 1986.) as u16).to_le_bytes());
+    report[2..4].copy_from_slice(&11188u16.to_le_bytes());
+    report[10] = 5;
+    let eraser = mapped(report, s);
+    assert!(eraser.touch && eraser.y < 0);
+    s.test = false;
+    assert!(!mapped(report, s).touch);
 }

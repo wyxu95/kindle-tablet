@@ -90,7 +90,7 @@ impl State {
     fn consume_control(&mut self, report: Report) -> bool {
         if report[12] == tablet_link::VIEW {
             if let Some(v) = tablet_link::View::decode(report) {
-                self.preview.view = actions::preview_view(v, self.settings, report[13] & 3);
+                self.preview.view = v;
             }
             return true;
         }
@@ -261,7 +261,7 @@ fn session(shared: &Shared, ctx: &egui::Context) -> io::Result<()> {
             let mut d = shared.lock().unwrap();
             let changed = std::mem::take(&mut d.preview.moved);
             if changed && !inactive && d.settings.test {
-                let mut msg = actions::physical_view(d.preview.view, d.settings, d.turn).report();
+                let mut msg = d.preview.view.report();
                 msg[13] = d.turn;
                 Some(msg)
             } else {
@@ -315,7 +315,6 @@ fn session(shared: &Shared, ctx: &egui::Context) -> io::Result<()> {
                 pen.eraser = true;
             }
             pen.width_step = data.preview.brush;
-            pen.drawn_scale = data.preview.view.scale;
             data.preview.redo.clear();
         }
         data.raw = u16::from_le_bytes([r[4], r[5]]) as f32 / 4095.;
@@ -326,7 +325,7 @@ fn session(shared: &Shared, ctx: &egui::Context) -> io::Result<()> {
             output = None;
 
             if pen.touch || data.strokes.last().is_some_and(|p| p.touch) {
-                let stored = data.preview.to_canvas(pen);
+                let stored = actions::store_point(pen, r, data.preview.view);
                 data.strokes.push(stored);
             }
             continue;

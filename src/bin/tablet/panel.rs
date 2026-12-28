@@ -536,23 +536,24 @@ impl eframe::App for Panel {
                             );
                         }
                     } else {
-                        let before = d.preview.view;
+                        let before = actions::preview_view(d.preview.view, d.settings, d.turn);
+                        let mut viewport = before;
                         ui.horizontal(|ui| {
                             let center = [0.5, 0.5];
                             if ui.button("−").clicked() {
-                                d.preview.view = d.preview.view.moved(center, center, 1. / 1.2);
+                                viewport = viewport.moved(center, center, 1. / 1.2);
                             }
                             ui.label(
-                                RichText::new(format!("{:.0}%", d.preview.view.scale * 100.))
+                                RichText::new(format!("{:.0}%", viewport.scale * 100.))
                                     .size(20.)
                                     .color(ACCENT)
                                     .strong(),
                             );
                             if ui.button("+").clicked() {
-                                d.preview.view = d.preview.view.moved(center, center, 1.2);
+                                viewport = viewport.moved(center, center, 1.2);
                             }
                             if ui.button("复位").clicked() {
-                                d.preview.view = tablet_link::View::default();
+                                viewport = tablet_link::View::default();
                             }
                             ui.small(format!(
                                 "拖动画布 · {} · 笔刷 {:+}",
@@ -567,12 +568,13 @@ impl eframe::App for Panel {
                             .max(1.);
                         let (rect, response) = ui
                             .allocate_exact_size(vec2(width, width / aspect), egui::Sense::drag());
-                        if before != d.preview.view {
+                        if before != viewport {
                             d.preview.moved = true;
                         }
                         ui.input(|input| {
                             for event in &input.events {
-                                update_pan(event, rect, &mut self.pan, &mut d.preview);
+                                d.preview.moved |=
+                                    update_pan(event, rect, &mut self.pan, &mut viewport);
                             }
                         });
                         if response.hovered() || self.pan.is_some() {
@@ -582,6 +584,17 @@ impl eframe::App for Panel {
                                 egui::CursorIcon::Grab
                             });
                         }
+                        if viewport != before {
+                            d.preview.view = actions::physical_view(viewport, d.settings, d.turn);
+                        }
+                        let t = d.settings.profile.rotation.unwrap_or(d.turn);
+                        let [left, top, aw, ah] = d.settings.area(t, d.turn);
+                        let panel = if t % 2 == 0 {
+                            vec2(1986., 2648.)
+                        } else {
+                            vec2(2648., 1986.)
+                        };
+                        let unit = rect.size() / (panel * vec2(aw, ah));
                         let view = d.preview.view;
                         let zoom = view.scale;
                         let strokes = d.strokes.clone();
@@ -591,11 +604,8 @@ impl eframe::App for Panel {
                         let painter = ui.painter().with_clip_rect(rect);
                         painter.rect_filled(rect, 4., paper);
                         let pos = |p: PenState| {
-                            rect.min
-                                + vec2(
-                                    (view.x + p.x as f32 / 65535. * zoom) * rect.width(),
-                                    (view.y + p.y as f32 / 65535. * zoom) * rect.height(),
-                                )
+                            let [u, v] = actions::project(p, view, t);
+                            rect.lerp_inside(vec2((u - left) / aw, (v - top) / ah))
                         };
                         let mut last = PenState::default();
                         for point in strokes {
@@ -606,31 +616,40 @@ impl eframe::App for Panel {
                                 } else {
                                     end
                                 };
-                                let stroke = if point.eraser {
-                                    Stroke::new(18. * zoom / point.drawn_scale, paper)
+                                let k = zoom / point.drawn_scale;
+                                let diameter = if point.eraser {
+                                    64.
                                 } else {
-                                    Stroke::new(
-                                        (0.9 + 6. * point.pressure as f32 / 4095.)
-                                            * 1.25f32.powi(point.width_step as i32)
-                                            * zoom
-                                            / point.drawn_scale,
-                                        Color32::from_rgb(25, 41, 58),
-                                    )
+                                    (3. + (point.pressure / 380) as f32)
+                                        * 1.25f32.powi(point.width_step as i32)
                                 };
-                                painter.line_segment([start, end], stroke);
-                                painter.circle_filled(end, stroke.width / 2., stroke.color);
+                                let radius = unit * ((diameter * k).round().max(1.) * 0.5);
+                                let (radius, color) = if point.eraser {
+                                    // Cover the antialiased edge of the previous ink as well.
+                                    (
+                                        radius + egui::Vec2::splat(1. / ui.pixels_per_point()),
+                                        paper,
+                                    )
+                                } else {
+                                    (radius, Color32::from_rgb(25, 41, 58))
+                                };
+                                preview_segment(&painter, start, end, radius, color);
                             }
                             last = point;
                         }
                         if pen.in_range() {
-                            painter.circle_stroke(
-                                rect.lerp_inside(vec2(
-                                    pen.x as f32 / 65535.,
-                                    pen.y as f32 / 65535.,
-                                )),
-                                if show_eraser { 9. } else { 4. },
+                            let center = rect
+                                .lerp_inside(vec2(pen.x as f32 / 65535., pen.y as f32 / 65535.));
+                            let radius = if show_eraser {
+                                unit * 32.
+                            } else {
+                                egui::Vec2::splat(4.)
+                            };
+                            painter.add(egui::Shape::ellipse_stroke(
+                                center,
+                                radius,
                                 Stroke::new(1.5, Color32::from_rgb(36, 148, 136)),
-                            );
+                            ));
                         }
                     }
                 });
@@ -644,8 +663,8 @@ fn update_pan(
     event: &egui::Event,
     rect: egui::Rect,
     pan: &mut Option<(egui::Pos2, tablet_link::View)>,
-    preview: &mut Preview,
-) {
+    view: &mut tablet_link::View,
+) -> bool {
     use egui::{Event, PointerButton::Primary};
     match *event {
         Event::PointerButton {
@@ -653,7 +672,7 @@ fn update_pan(
             button: Primary,
             pressed: true,
             ..
-        } if rect.contains(pos) => *pan = Some((pos, preview.view)),
+        } if rect.contains(pos) => *pan = Some((pos, *view)),
         Event::PointerMoved(pos)
         | Event::PointerButton {
             pos,
@@ -663,21 +682,22 @@ fn update_pan(
         } => {
             if let Some((origin, initial)) = *pan {
                 let delta = pos - origin;
-                preview.view.x = initial.x + delta.x / rect.width();
-                preview.view.y = initial.y + delta.y / rect.height();
+                view.x = initial.x + delta.x / rect.width();
+                view.y = initial.y + delta.y / rect.height();
                 if matches!(event, Event::PointerButton { .. }) {
                     *pan = None;
-                    preview.moved |= preview.view != initial;
+                    return *view != initial;
                 }
             }
         }
         Event::WindowFocused(false) | Event::PointerGone => {
             if pan.take().is_some() {
-                preview.moved = true;
+                return true;
             }
         }
         _ => (),
     }
+    false
 }
 #[test]
 fn short_drag_commits_once_even_in_one_frame() {
@@ -685,7 +705,7 @@ fn short_drag_commits_once_even_in_one_frame() {
     let mut origin = None;
     let mut preview = Preview::default();
     for (pressed, x, y) in [(true, 100., 100.), (false, 180., 50.)] {
-        update_pan(
+        preview.moved |= update_pan(
             &egui::Event::PointerButton {
                 pos: egui::pos2(x, y),
                 button: egui::PointerButton::Primary,
@@ -694,9 +714,33 @@ fn short_drag_commits_once_even_in_one_frame() {
             },
             rect,
             &mut origin,
-            &mut preview,
+            &mut preview.view,
         );
     }
     assert!(preview.moved && origin.is_none());
     assert_eq!((preview.view.x, preview.view.y), (0.2, -0.25));
+}
+
+// A circular nib becomes an ellipse when the two mapping axes have different scales.
+fn preview_segment(
+    painter: &egui::Painter,
+    start: egui::Pos2,
+    end: egui::Pos2,
+    radius: egui::Vec2,
+    color: Color32,
+) {
+    if (radius.x - radius.y).abs() < 0.001 {
+        painter.line_segment([start, end], Stroke::new(radius.x * 2., color));
+        painter.circle_filled(end, radius.x, color);
+    } else {
+        if start != end {
+            let n = ((end - start) / radius).normalized().rot90() * radius;
+            painter.add(egui::Shape::convex_polygon(
+                vec![start + n, end + n, end - n, start - n],
+                color,
+                Stroke::NONE,
+            ));
+        }
+        painter.add(egui::Shape::ellipse_filled(end, radius, color));
+    }
 }

@@ -228,11 +228,24 @@ pub fn physical_view(v: tablet_link::View, s: Settings, physical: u8) -> tablet_
         y: y * 2648.,
     }
 }
-impl Preview {
-    pub fn to_canvas(&self, mut pen: PenState) -> PenState {
-        pen.x = ((pen.x as f32 - self.view.x * 65535.) / self.view.scale).round() as i32;
-        pen.y = ((pen.y as f32 - self.view.y * 65535.) / self.view.scale).round() as i32;
-        pen
+// Keep history in Kindle coordinates, independent of the current application,
+// display and tablet orientation. Fixed point retains subpixel positions at 8x.
+pub fn store_point(mut point: PenState, report: Report, view: tablet_link::View) -> PenState {
+    let a = u16::from_le_bytes([report[0], report[1]]) as f32;
+    let b = u16::from_le_bytes([report[2], report[3]]) as f32;
+    point.x = (((a * 1986. / 16782.).floor() - view.x) * 256. / view.scale).round() as i32;
+    point.y = (((b * 2648. / 22376.).floor() - view.y) * 256. / view.scale).round() as i32;
+    point.drawn_scale = view.scale;
+    point
+}
+pub fn project(point: PenState, view: tablet_link::View, t: u8) -> [f32; 2] {
+    let a = (point.x as f32 * view.scale / 256. + view.x) / 1986.;
+    let b = (point.y as f32 * view.scale / 256. + view.y) / 2648.;
+    match t {
+        1 => [1. - b, a],
+        2 => [1. - a, 1. - b],
+        3 => [b, 1. - a],
+        _ => [a, b],
     }
 }
 #[test]
@@ -247,20 +260,13 @@ fn preview_anchor_matches_raw_touch_and_pen_after_rotation() {
         let v = preview_view(raw, settings, t);
         let back = physical_view(v, settings, t);
         assert!((back.x - raw.x).abs() < 0.001 && (back.y - raw.y).abs() < 0.001);
-        let point = |x: f32, y: f32| {
-            let mut r = [0; 16];
-            r[11] = 4 | t;
-            r[0..2].copy_from_slice(&((x * 16782. / 1986.).round() as i16).to_le_bytes());
-            r[2..4].copy_from_slice(&((y * 22376. / 2648.).round() as i16).to_le_bytes());
-            mapped(r, settings)
-        };
-        let p = point(740., 1130.);
-        let q = point(810., 1090.);
-        let restored = Preview {
-            view: v,
-            ..Default::default()
-        }
-        .to_canvas(q);
-        assert!((restored.x - p.x).abs() < 15 && (restored.y - p.y).abs() < 15);
+        let mut r = [0; 16];
+        r[0..2].copy_from_slice(&((810f32 * 16782. / 1986.).ceil() as u16).to_le_bytes());
+        r[2..4].copy_from_slice(&((1090f32 * 22376. / 2648.).ceil() as u16).to_le_bytes());
+        let mark = store_point(PenState::default(), r, raw);
+        let [x, y] = project(mark, tablet_link::View::default(), t);
+        let (a, b) = (740. / 1986., 1130. / 2648.);
+        let expected = [(a, b), (1. - b, a), (1. - a, 1. - b), (b, 1. - a)][t as usize];
+        assert!((x - expected.0).abs() < 0.00001 && (y - expected.1).abs() < 0.00001);
     }
 }
