@@ -8,18 +8,9 @@
 
 ## Kindle 真机界面
 
-![Kindle Scribe 3 · USB](../docs/screenshots/kindle-toolbar.png)
-
-上图为 Scribe 3 在 USB 连接时的实际工具栏。下方是同一台 Kindle 用示例笔迹离屏绘制的完整横屏画板。
-
 ![Kindle Scribe 3 · 100%](../docs/screenshots/kindle-100.png)
 
-<details>
-<summary>查看放大到 170% 的 Kindle 画板</summary>
-
-![Kindle Scribe 3 · 170%](../docs/screenshots/kindle-170.png)
-
-</details>
+使用示例笔迹在 Kindle Scribe 3 真机上离屏渲染。
 
 ## Mac 客户端 · 压感和试笔区
 

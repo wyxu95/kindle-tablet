@@ -6,18 +6,9 @@ Use a Kindle Scribe 3 as a pressure-sensitive pen tablet for macOS and Windows. 
 
 ## On the Kindle Scribe 3
 
-![Kindle Scribe 3 · USB](docs/screenshots/kindle-toolbar.png)
-
-The live USB toolbar is shown above. The full landscape views below were rendered offscreen on the same Scribe 3 using generated pen strokes.
-
 ![Kindle Scribe 3 · 100%](docs/screenshots/kindle-100.png)
 
-<details>
-<summary>View the Kindle canvas at 170% zoom</summary>
-
-![Kindle Scribe 3 · 170%](docs/screenshots/kindle-170.png)
-
-</details>
+Rendered offscreen on a Kindle Scribe 3 using sample pen strokes.
 
 ## macOS · Pen settings and test canvas
 
