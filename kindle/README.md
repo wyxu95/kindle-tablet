@@ -82,6 +82,14 @@ ssh kindle 'sh -s off' < kindle/hover.sh
 
 使用可信电脑首次插线配对。已配对电脑通过局域网 UDP 39861 发现设备，使用 TCP 39861 和 Noise NNpsk0 传输加密笔事件。电脑标识保存在本机 client-id 文件，Wi-Fi 和 USB 两条路径共用同一标识。当前电脑插线时自动切到 USB，另一台电脑插线时作为备选目标。Switch PC 选择接收笔迹和快捷键的电脑，待机端只收状态。切换时原客户端释放笔状态。桌面端使用 Mac 的 ~/.kindle-tablet 或 Windows 的 %LOCALAPPDATA%\.kindle-tablet。设备端配对密钥保存在 /var/local/kindle-tablet/pair。
 
+### 可选的日志清理
+
+在本机测试的固件上，系统的 `upload_log` 调用 `showlog`，在 `/tmp` 创建 `showlog_upload_XXXXXX`。这些临时文件与画板共用 128 MiB 的内存分区。
+
+需要自动清理时，可将 [log-guard.sh](log-guard.sh) 单独安装到 Kindle 的 `/var/local/kindle-tablet-logs/log-guard.sh`，目录和脚本均由 root 持有，权限为 700。每次整机开机后首次打开画板会启动一个清理进程，退出画板后继续运行。
+
+每 10 分钟检查一次。系统上传程序空闲时，清理超过 30 分钟、由 root 创建且已关闭的上传临时文件。画板的 `app.log` 和 `usb.log` 各自超过 256 KiB 时保留末尾 128 KiB。这些阈值在检查时生效。
+
 ### USB 调试记录
 
 从仓库根目录执行 `sh kindle/usb-watch.sh`，Mac 端在 dist/usb-diagnostics 下建立带时间的目录，最多十分钟采集 Kindle 内核 USB 日志、MTP 状态、连接变化与 Mac 枚举信息。Kindle 端的会话记录位于 /var/local/kindle-tablet/usb.log，上一轮系统内核日志位于 /var/local/printklogs/00.log。启动前会核对固件内核、唯一 mtpgadget 和 android0；检查失败时继续使用 Wi-Fi。

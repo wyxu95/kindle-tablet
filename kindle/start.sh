@@ -9,7 +9,8 @@ mkdir -p /tmp/kindle-tablet
 cd /tmp/kindle-tablet
 exec 8>app.lock
 flock -n 8 || { lipc-set-prop com.lab126.appmgrd stop app://org.kindletablet.pad; sleep 1; exit 0; }
-exec >app.log 2>&1
+: >app.log
+exec >>app.log 2>&1
 export DISPLAY=:0
 # The handwriting keyboard registers once with the current WetInkHandler.
 refresh_keyboard() {
@@ -28,6 +29,10 @@ refresh_keyboard() {
 # Keep the boot-local driver check and the canvas together in a child.
 launch_pad() {
     mkdir -p /var/local/kindle-tablet
+    guard=/var/local/kindle-tablet-logs/log-guard.sh
+    if [ -x "$guard" ]; then
+        nohup setsid "$guard" 8>&- </dev/null >/dev/null 2>&1 &
+    fi
     rm -f events status clear
     if ! sh "$app/hover.sh" on; then
         echo "Hover unavailable, continuing with the current stylus driver" >&2
