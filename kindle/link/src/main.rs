@@ -31,6 +31,7 @@ impl Transport {
 struct Host {
     id: u64,
     port: Transport,
+    control: bool,
 }
 
 #[derive(Default)]
@@ -97,6 +98,11 @@ impl Computers {
                     Some(r)
                 }
             };
+            if let Some(frame) =
+                received.filter(|r| r[12] == tablet_link::CONTROL_MODE && r[0] <= 1)
+            {
+                host.control = frame[0] == 1;
+            }
             if Some(host.id) == self.selected {
                 if let Some(r) = received.filter(|&r| tablet_link::View::decode(r).is_some()) {
                     update = Some(r);
@@ -110,6 +116,11 @@ impl Computers {
             self.selected = self.hosts.first().map(|h| h.id);
         }
         update
+    }
+    fn control_mode(&self) -> bool {
+        self.hosts
+            .iter()
+            .any(|h| Some(h.id) == self.selected && h.control)
     }
     fn status(&self) -> String {
         let mut label = self
@@ -175,6 +186,7 @@ fn main() -> io::Result<()> {
                     if incoming
                         .send(Host {
                             id,
+                            control: false,
                             port: Transport::Wifi(peer.ip(), link),
                         })
                         .is_err()
@@ -211,6 +223,7 @@ fn main() -> io::Result<()> {
     let mut next = Instant::now();
     let mut tick = Instant::now();
     let mut status = String::new();
+    let mut control_mode = false;
     let mut turn = 1;
     let mut latest_view = tablet_link::View::default().report();
     latest_view[13] = turn;
@@ -250,6 +263,7 @@ fn main() -> io::Result<()> {
                                 {
                                     pcs.join(Host {
                                         id,
+                                        control: false,
                                         port: Transport::Usb(usb.take().unwrap()),
                                     });
                                 }
@@ -269,6 +283,10 @@ fn main() -> io::Result<()> {
             }
             while let Ok(peer) = peers.try_recv() {
                 pcs.join(peer);
+            }
+            let mode = pcs.control_mode();
+            if mode != control_mode && commands.write_all(if mode { b"H" } else { b"T" }).is_ok() {
+                control_mode = mode;
             }
             let current = pcs.status();
             if current != status {
@@ -333,6 +351,7 @@ mod tests {
         (
             Host {
                 id,
+                control: false,
                 port: Transport::Wifi(addr.ip(), link),
             },
             client.join().unwrap(),
@@ -341,6 +360,7 @@ mod tests {
     fn wired(id: u64) -> Host {
         Host {
             id,
+            control: false,
             port: Transport::Usb(File::open("/dev/null").unwrap()),
         }
     }
@@ -383,6 +403,28 @@ mod tests {
             thread::sleep(Duration::from_millis(2));
         }
         panic!("no active client view");
+    }
+    #[test]
+    fn ink_follows_selected_host_and_recovers_on_disconnect() {
+        let mut pcs = Computers::default();
+        let (one, _client) = wifi(1);
+        let (two, mut other) = wifi(2);
+        pcs.join(one);
+        pcs.join(two);
+        other.send(&control(tablet_link::CONTROL_MODE, 1)).unwrap();
+        let mut serial = Vec::new();
+        for _ in 0..50 {
+            pcs.refresh(Instant::now(), &mut serial);
+            if pcs.hosts[1].control {
+                break;
+            }
+            thread::sleep(Duration::from_millis(2));
+        }
+        assert!(!pcs.control_mode());
+        pcs.select(2);
+        assert!(pcs.control_mode());
+        pcs.hosts.pop();
+        assert!(!pcs.control_mode());
     }
     #[test]
     fn switching_releases_previous_host() {

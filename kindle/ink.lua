@@ -33,6 +33,9 @@ function ink.start(win)
     rubberWidth(self,64)
     mode(self,0)
 end
+function ink.visible(enabled)
+    mode(self,enabled and 0 or 11)
+end
 function ink.clear()
     clear(self)
 end

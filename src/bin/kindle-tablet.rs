@@ -213,6 +213,7 @@ fn session(shared: &Shared, ctx: &egui::Context) -> io::Result<()> {
     .into();
     let mut assist = Assist::default();
     let mut standby = false;
+    let mut sent_mode = None;
     let mut output = None;
     let mut last = None;
     let mut target = None;
@@ -257,10 +258,16 @@ fn session(shared: &Shared, ctx: &egui::Context) -> io::Result<()> {
                 d.strokes.push(PenState::default());
             }
         }
-        let view = {
+        let command = {
             let mut d = shared.lock().unwrap();
-            let changed = std::mem::take(&mut d.preview.moved);
-            if changed && !inactive && d.settings.test {
+            let control = !d.settings.test;
+            if sent_mode != Some(control) {
+                sent_mode = Some(control);
+                Some(tablet_link::control(
+                    tablet_link::CONTROL_MODE,
+                    u8::from(control),
+                ))
+            } else if !inactive && !control && std::mem::take(&mut d.preview.moved) {
                 let mut msg = d.preview.view.report();
                 msg[13] = d.turn;
                 Some(msg)
@@ -268,7 +275,7 @@ fn session(shared: &Shared, ctx: &egui::Context) -> io::Result<()> {
                 None
             }
         };
-        if let Some(frame) = view {
+        if let Some(frame) = command {
             match &mut dev {
                 Device::Usb(port) => port.write_all(&frame)?,
                 Device::Wifi(net) => net.send(&frame)?,

@@ -45,6 +45,22 @@ sample(100,5)
 sample(3800,5)
 sample(0,0)
 assert(sizes[1]==64 and sizes[2]==64)
-print("pressure replay passed")
+local enabled=true
+ink={clear=noop,visible=function(on) enabled=on end}
+local saved=#history
+sizes={}
+frame({[0]=1,[6]=9})
+assert(not enabled and controlling)
+sample(2000,3)
+sample(1800,5)
+sample(0,0)
+rotate(1)
+assert(#sizes==0 and #history==saved and count==0)
+frame({[0]=0,[6]=9})
+assert(enabled and not controlling and #sizes==7)
+sample(380,3)
+sample(0,0)
+assert(#history==saved+1)
+print("pressure and control-mode replay passed")
 ]]
 assert(loadstring(test))()

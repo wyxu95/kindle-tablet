@@ -34,7 +34,7 @@ Build the desktop client on macOS or Windows with `cargo build --locked --releas
 
 1. Open **Kindle Tablet** from the Kindle library and start the desktop client.
 2. Pair by USB with a trusted computer. Paired computers can also connect over the local network using encrypted TCP. Use **Switch PC** to choose the receiver.
-3. Choose **试笔** for the test canvas or **控制电脑** for desktop input. Pinch around the point you want to zoom, drag with two fingers to pan, and tap the percentage to reset. External applications handle their own zoom shortcuts.
+3. Choose **Test pad** for local ink or **Control computer** for desktop input. While controlling the computer, the Kindle hides ink and keeps the toolbar visible. Returning to Test pad restores the session’s earlier strokes and view. Pinch around the point you want to zoom, drag with two fingers to pan, and tap the percentage to reset. External applications handle their own zoom shortcuts.
 
 The desktop controls support per-application pressure curves, display mapping, screen regions and shortcuts. The device and test canvas store strokes in memory. Each stroke keeps its pressure samples when zoomed or redrawn.
 

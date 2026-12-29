@@ -137,6 +137,9 @@ pub fn capture(tx: SyncSender<Report>) -> io::Result<()> {
     let mut input = File::open("/dev/input/stylus")?;
     let touch = File::open("/dev/input/touch").ok();
     let mut pinch = crate::touch::Pinch::default();
+    let mut control_gestures = crate::touch::Pinch::default();
+    let mut control_mode = false;
+    let mut displayed_mode = false;
     let mut decoder = Decoder::default();
     let saved = std::fs::read("orientation")
         .ok()
@@ -174,6 +177,12 @@ pub fn capture(tx: SyncSender<Report>) -> io::Result<()> {
         libc::fcntl(display.as_raw_fd(), libc::F_SETFL, libc::O_NONBLOCK);
     }
     loop {
+        if displayed_mode != control_mode {
+            let frame = tablet_link::control(tablet_link::CONTROL_MODE, u8::from(control_mode));
+            if display.write_all(&frame).is_ok() {
+                displayed_mode = control_mode;
+            }
+        }
         if pinch.changed {
             let mut frame = pinch.view.report();
             frame[13] = decoder.turn & 3;
@@ -197,7 +206,18 @@ pub fn capture(tx: SyncSender<Report>) -> io::Result<()> {
                 let _ = std::fs::write("orientation", [turn]);
             }
         }
-        if unsafe { libc::poll(fds.as_mut_ptr(), fds.len() as _, -1) } < 0 {
+        if unsafe {
+            libc::poll(
+                fds.as_mut_ptr(),
+                fds.len() as _,
+                if displayed_mode == control_mode {
+                    -1
+                } else {
+                    25
+                },
+            )
+        } < 0
+        {
             return Err(io::Error::last_os_error());
         }
         if fds[1].revents != 0 {
@@ -208,6 +228,9 @@ pub fn capture(tx: SyncSender<Report>) -> io::Result<()> {
             clear.read_exact(&mut cmd)?;
             match cmd[0] {
                 b'0'..=b'3' => turn = cmd[0] - b'0',
+                b'H' | b'T' => {
+                    control_mode = cmd[0] == b'H';
+                }
                 b'V' => {
                     let mut frame = [0; 16];
                     clear.read_exact(&mut frame)?;
@@ -232,7 +255,9 @@ pub fn capture(tx: SyncSender<Report>) -> io::Result<()> {
                     }
                 }
                 key if b"URBE[]+-FD".contains(&key) && decoder.fields[5] & 1 == 0 => {
-                    pinch.command(key, decoder.turn);
+                    if !control_mode {
+                        pinch.command(key, decoder.turn);
+                    }
                     if tx
                         .send(tablet_link::control(tablet_link::ACTION, key))
                         .is_err()
@@ -247,7 +272,12 @@ pub fn capture(tx: SyncSender<Report>) -> io::Result<()> {
         if fds[3].revents & libc::POLLIN != 0 {
             let n = touch.as_ref().unwrap().read(&mut buf)?;
             for e in buf[..n].chunks_exact(16) {
-                if let Some(key) = pinch.feed(e, decoder.turn, decoder.fields[5] & 7 != 0) {
+                let gesture = if control_mode {
+                    &mut control_gestures
+                } else {
+                    &mut pinch
+                };
+                if let Some(key) = gesture.feed(e, decoder.turn, decoder.fields[5] & 7 != 0) {
                     if tx
                         .send(tablet_link::control(tablet_link::ACTION, key))
                         .is_err()

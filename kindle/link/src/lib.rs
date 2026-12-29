@@ -156,6 +156,7 @@ mod tests {
 }
 
 pub const VIEW: u8 = 8;
+pub const CONTROL_MODE: u8 = 9;
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct View {
     pub scale: f32,

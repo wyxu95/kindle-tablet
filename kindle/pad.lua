@@ -139,6 +139,7 @@ local points=ffi.new("Point[4096]")
 local pressure=ffi.new("uint16_t[4096]")
 local count,prev,eraser=0,nil,false
 local ink
+local controlling=false
 local running=true
 local history,redo={},{}
 local page=x.XCreatePixmap(d,win,w,h,x.XDefaultDepth(d,screen))
@@ -163,7 +164,7 @@ local function repaint()
     if ink then ink.clear() end
     x.XSetForeground(d,gc,0xffffff)
     x.XFillRectangle(d,page,gc,0,0,w,h)
-    for _,stroke in ipairs(history) do
+    for _,stroke in ipairs(controlling and {} or history) do
         local k=scale/stroke.scale
         for i=0,stroke.n-1 do
             local pt=stroke.points[i]
@@ -218,6 +219,10 @@ local function activate(action)
     if action=="S" then choosing=not choosing;header();return end
     if action=="X" then running=false;return end
     if choosing then choosing=false;header() end
+    if controlling then
+        sys.write(clear,action,1)
+        return
+    end
     if action=="C" then
         count,painted=0,0
         history,redo={},{}
@@ -234,6 +239,16 @@ end
 local menuPress,penNear
 local lastFinger,lastFingerAt=nil,-1
 local function frame(r)
+    if r[6]==9 then
+        local hide=r[0]==1
+        if hide~=controlling then
+            draw()
+            controlling=hide
+            if ink then ink.visible(not hide) end
+            repaint()
+        end
+        return
+    end
     if r[6]==2 then rotate(r[0]);return end
     if bit.band(r[6],255)==8 then
         draw()
@@ -266,6 +281,7 @@ local function frame(r)
         header()
         return
     end
+    if controlling then return end
     if bit.band(r[5],1)==0 or depth<bar+20 then draw();return end
     if eraser~=rubber then draw() end
     -- Retire the native overlay once per eraser stroke before painting white.

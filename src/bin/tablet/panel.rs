@@ -507,20 +507,8 @@ impl eframe::App for Panel {
                 ui.vertical(|ui| {
                     let mut d = self.shared.lock().unwrap();
                     ui.horizontal(|ui| {
-                        if ui
-                            .selectable_value(&mut d.settings.test, true, tr("Test pad"))
-                            .changed()
-                        {
-                            d.strokes.clear();
-                            d.preview.redo.clear();
-                        }
-                        if ui
-                            .selectable_value(&mut d.settings.test, false, tr("Control computer"))
-                            .changed()
-                        {
-                            d.strokes.clear();
-                            d.preview.redo.clear();
-                        }
+                        ui.selectable_value(&mut d.settings.test, true, tr("Test pad"));
+                        ui.selectable_value(&mut d.settings.test, false, tr("Control computer"));
                         if ui.button(tr("Clear pad")).clicked() {
                             d.strokes.clear();
                             d.preview.redo.clear();
