@@ -11,6 +11,19 @@ exec 8>app.lock
 flock -n 8 || { lipc-set-prop com.lab126.appmgrd stop app://org.kindletablet.pad; sleep 1; exit 0; }
 exec >app.log 2>&1
 export DISPLAY=:0
+# The handwriting keyboard registers once with the current WetInkHandler.
+refresh_keyboard() {
+    kb_pid=$(pidof kb) || return 0
+    wi_pid=$(pidof WetInkHandler) || return 0
+    kb_start=$(awk '{print $22}' "/proc/$kb_pid/stat") || return 0
+    wi_start=$(awk '{print $22}' "/proc/$wi_pid/stat") || return 0
+    if [ "$kb_start" -lt "$wi_start" ] && status wi | grep -q start/running &&
+       status kb | grep -qx "kb start/running, process $kb_pid"; then
+        echo "Reconnecting handwriting keyboard to WetInkHandler $wi_pid"
+        restart kb || echo "Keyboard reconnect failed" >&2
+    fi
+}
+
 # The shell managing the shelf request can be terminated by appmgrd.
 # Keep the boot-local driver check and the canvas together in a child.
 launch_pad() {
@@ -31,6 +44,7 @@ launch_pad() {
         fi
         sleep 1
     done
+    refresh_keyboard
     mkfifo events clear
     nohup setsid sh "$app/usb.sh" 8>&- </dev/null >>/var/local/kindle-tablet/usb.log 2>&1 &
     "$app/tablet-link" 8>&- &
